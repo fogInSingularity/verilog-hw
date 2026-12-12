@@ -19,3 +19,7 @@ modelsim.ini
 *.dump
 *.mif
 *.qws
+
+sim_build
+results.xml
+__pycache__
