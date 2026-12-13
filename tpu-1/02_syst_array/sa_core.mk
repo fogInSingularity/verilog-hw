@@ -1,4 +1,4 @@
-COMMON = $(realpath ..)
+COMMON = $(realpath ../common)
 
 RTL_SRC = $(PWD)/src/pe.sv \
 		  $(PWD)/src/sa_core.sv \

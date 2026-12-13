@@ -26,16 +26,19 @@ logic [DW-1 : 0] c_mat [PE_SIZE-1 : 0];
 
 generate
     for (genvar i = 0; i < PE_SIZE; i++) begin : gen__repack
-        // FIXME:
-        assign a_mat[] = i_a[];
-        assign b_mat[] = i_b[];
-        assign o_c[] = c_mat[];
+        localparam LSB = i * DW;
+        localparam MSB = (i + 1) * DW - 1;
+
+        assign a_mat[i] = i_a[MSB : LSB];
+        assign b_mat[i] = i_b[MSB : LSB];
+        assign o_c[MSB : LSB] = c_mat[i];
     end
 endgenerate
 
-// FIXME: хуйня которая генерирует vld
-logic mul_vld;
+logic core_rdy;
 
+logic mul_vld;
+assign mul_vld = i_a_vld & i_b_vld & core_rdy;
 
 sa_core #(
     .DW(DW),
@@ -51,12 +54,19 @@ sa_core #(
     .i_b_vld(mul_vld),
 
     .o_c(c_mat),
-    .o_c_vld(),
+    .o_c_vld(o_c_vld),
 
     .i_unload()
 );
 
-// FIXME: хуйня которая генерирует vld и vld-rdy
-// FIXME: хуйня которая генерирует unload
+assign o_a_rdy = mul_vld;
+assign o_b_rdy = mul_vld;
+
+`ifndef SYNTHESIS
+assert_c_ready_on_valid: assert property (
+    @(posedge clk) disable iff (~rst_n)
+    o_c_vld |-> i_c_rdy
+) else $error("i_c_rdy is low during unload");
+`endif
 
 endmodule

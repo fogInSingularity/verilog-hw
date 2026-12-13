@@ -7,10 +7,11 @@ COCOTB_TOPLEVEL = $(TOP)
 COCOTB_TEST_MODULES = $(TB)
 
 ifeq ($(SIM), verilator)
+	COMPILE_ARGS += -Wno-UNOPTFLAT
 	EXTRA_ARGS += --trace --trace-structs
 endif
 
-export PYTHONPATH=tb:$PYTHONPATH
+export PYTHONPATH := tb:$(COMMON):$(PYTHONPATH)
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 

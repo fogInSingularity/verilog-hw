@@ -19,11 +19,11 @@ logic [DW-1 : 0] data;
 logic full;
 
 assign o_vld = full;
-assign o_rdy = !full || i_rdy;
+assign o_rdy = ~full | i_rdy;
 assign o_data = data;
 
 always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) full <= 1'b0;
+    if (~rst_n) full <= 1'b0;
     else if (i_vld) full <= 1'b1;
     else if (i_rdy) full <= 1'b0;
 end

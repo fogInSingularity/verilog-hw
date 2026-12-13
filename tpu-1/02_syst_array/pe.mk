@@ -1,4 +1,4 @@
-COMMON = $(realpath ..)
+COMMON = $(realpath ../common)
 
 RTL_SRC = $(PWD)/src/pe.sv
 TOP = pe
