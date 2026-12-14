@@ -1,4 +1,5 @@
 SIM ?= verilator
+SIM_BUILD = sim_build/$(SIM)/$(TOP)
 TOPLEVEL_LANG = verilog
 WAVES ?= 1
 
