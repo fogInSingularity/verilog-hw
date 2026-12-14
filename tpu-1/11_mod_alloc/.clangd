@@ -1,0 +1,15 @@
+If:
+  PathMatch: [check_mem\.c, cmds\.h]
+CompileFlags:
+  CompilationDatabase: None
+---
+CompileFlags:
+  Remove:
+    - -mpreferred-stack-boundary=*
+    - -mindirect-branch*
+    - -fno-allow-store-data-races
+    - -fzero-init-padding-bits=*
+    - -fmin-function-alignment=*
+    - -fconserve-stack
+    - -fsanitize=bounds-strict
+    - -mrecord-mcount
