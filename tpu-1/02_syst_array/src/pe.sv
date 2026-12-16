@@ -19,7 +19,6 @@ module pe #(
     input  logic i_unload
 );
 
-
 logic unload_ff;
 
 always @(posedge clk or negedge rst_n) begin
@@ -50,7 +49,7 @@ logic [DW-1 : 0] b_ff;
 logic b_vld_ff;
 
 always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
+    if (~rst_n) begin
         a_ff <= '0;
         a_vld_ff <= '0;
 

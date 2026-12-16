@@ -1,43 +1,25 @@
-import numpy as np
 import random
 
 import cocotb
-from cocotb.triggers import ReadOnly
+import numpy as np
 from cocotb.clock import Clock
+from cocotb.triggers import ReadOnly
 
 from common import wait_clk, reset
 
-MAT_SIZE = 4
-STALL = 2 * (MAT_SIZE - 1)
-RND_N = 20
-TIMEOUT_NS = 600
-
-def gen_diag(diag):
-    mat = np.zeros((MAT_SIZE, MAT_SIZE), dtype=np.int16)
-    for i in range(MAT_SIZE):
-        mat[i][i] = diag[i]
-    return mat
-
-def gen_random():
-    mat = np.zeros((MAT_SIZE, MAT_SIZE), dtype=np.int16)
-    for i in range(MAT_SIZE):
-        mat[i][i] = random.randint(0, 16)
-    return mat
+MAT_COUNT = 20
 
 
-async def matmul(dut, mat_a, mat_b):
-    await wait_clk(dut)
-
-    for i in range(MAT_SIZE):
-        stall = random.randint(0, 3)
-        if stall:
+async def send(dut, mat_a, mat_b, idle):
+    for col_a, row_b in zip(mat_a.T, mat_b):
+        if idle:
             dut.i_a_vld.value = 0
             dut.i_b_vld.value = 0
-            await wait_clk(dut, cycles=stall)
+            await wait_clk(dut, random.randint(0, 3))
 
-        for j in range(MAT_SIZE):
-            dut.i_a[j].value = int(mat_a[j][i])
-            dut.i_b[j].value = int(mat_b[i][j])
+        for j in range(len(row_b)):
+            dut.i_a[j].value = int(col_a[j])
+            dut.i_b[j].value = int(row_b[j])
 
         dut.i_a_vld.value = 1
         dut.i_b_vld.value = 1
@@ -46,46 +28,41 @@ async def matmul(dut, mat_a, mat_b):
     dut.i_a_vld.value = 0
     dut.i_b_vld.value = 0
 
-    await wait_clk(dut, STALL)
 
-    mat_c = np.zeros((MAT_SIZE, MAT_SIZE))
-
+async def recv(dut, mat_c):
     dut.i_unload.value = 1
-    for i in reversed(range(MAT_SIZE)):
+    for row in mat_c[::-1]:
         await ReadOnly()
         assert dut.o_c_vld.value == 1
-        for j in range(MAT_SIZE):
-            mat_c[i][j] = dut.o_c[j].value
+        for j, value in enumerate(row):
+            assert int(dut.o_c[j].value) == value
         await wait_clk(dut)
         dut.i_unload.value = 0
 
     await ReadOnly()
     assert dut.o_c_vld.value == 0
+    await wait_clk(dut)
 
-    return mat_c
 
-
-@cocotb.test(timeout_time=TIMEOUT_NS, timeout_unit="ns")
-async def sa_core_tb(dut):
+@cocotb.test(timeout_time=5, timeout_unit="us")
+@cocotb.parametrize(idle=[False, True])
+async def sa_core_tb(dut, idle):
     clock = Clock(dut.clk, 1, "ns").start(start_high=False)
     cocotb.start_soon(clock)
 
+    dut.i_unload.value = 0
+    dut.i_a_vld.value = 0
+    dut.i_b_vld.value = 0
     await reset(dut)
+    await wait_clk(dut)
 
-    await wait_clk(dut, 1)
+    size = int(dut.PE_SIZE.value)
+    shape = (MAT_COUNT, size, size)
+    rng = np.random.default_rng(random.getrandbits(32))
+    matrices_a = rng.integers(0, 16, shape, dtype=np.int16)
+    matrices_b = rng.integers(0, 16, shape, dtype=np.int16)
 
-    mat_i = gen_diag([1 for i in range(MAT_SIZE)])
-    mat_a = mat_i.copy()
-    mat_b = mat_i.copy()
-
-    mat_c = await matmul(dut, mat_a, mat_b)
-    assert np.array_equal(mat_c, mat_a @ mat_b)
-
-    for i in range(RND_N):
-        mat_a = gen_random()
-        mat_b = gen_random()
-
-        mat_c = await matmul(dut, mat_a, mat_b)
-        assert np.array_equal(mat_c, mat_a @ mat_b)
-
-    await wait_clk(dut, 10)
+    for mat_a, mat_b in zip(matrices_a, matrices_b):
+        await send(dut, mat_a, mat_b, idle)
+        await wait_clk(dut, 2 * (size - 1))
+        await recv(dut, mat_a @ mat_b)

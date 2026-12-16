@@ -21,7 +21,6 @@ module sa_core #(
 // что матрица A - продвигается, а матрица B - нет
 // Эта логика должна быть вне этого модуля
 
-// NOTE: +1
 localparam STRIDE = PE_SIZE + 1;
 
 //                         row           col
@@ -30,7 +29,7 @@ logic            a_mat_vld [STRIDE-1 : 0][STRIDE-1 : 0];
 
 logic [DW-1 : 0] b_mat     [STRIDE-1 : 0][STRIDE-1 : 0];
 logic            b_mat_vld [STRIDE-1 : 0][STRIDE-1 : 0];
- 
+
 logic [DW-1 : 0] c_mat     [STRIDE-1 : 0][STRIDE-1 : 0];
 
 logic [PE_SIZE-1 : 0] unload;
@@ -52,7 +51,7 @@ generate
     end
 endgenerate
 
-generate 
+generate
     for (genvar i = 0; i < PE_SIZE; i++) begin : gen__pe_connect_inputs
         stall #(
             .DW(DW),
