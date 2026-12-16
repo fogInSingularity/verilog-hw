@@ -16,31 +16,27 @@ module pe #(
 
     input  logic [DW-1 : 0] i_c,
     output logic [DW-1 : 0] o_c,
-    input  logic i_unload
+    input  logic i_last,
+    input  logic i_shift
 );
 
-logic unload_ff;
-
-always @(posedge clk or negedge rst_n) begin
-    unload_ff <= (!rst_n) ? '0 : i_unload;
-end
-
 logic [DW-1 : 0] accum_ff;
+logic [DW-1 : 0] c_ff;
+logic [DW-1 : 0] sum;
+
+assign sum = accum_ff + i_a * i_b;
+assign o_c = c_ff;
 
 always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) accum_ff <= '0;
-    else if (i_a_vld & i_b_vld) accum_ff <= accum_ff + i_a * i_b;
-    else if (unload_ff) accum_ff <= '0;
+    if (~rst_n) accum_ff <= '0;
+    else if (i_a_vld & i_b_vld) accum_ff <= i_last ? '0 : sum;
 end
 
-
-logic [DW-1 : 0] c_ff;
-
-always @(posedge clk or negedge rst_n) begin
-    c_ff <= (!rst_n) ? '0 : i_c;
+always_ff @(posedge clk or negedge rst_n) begin
+    if (~rst_n) c_ff <= '0;
+    else if (i_last & i_a_vld & i_b_vld) c_ff <= sum;
+    else if (i_shift) c_ff <= i_c;
 end
-
-assign o_c = i_unload ? accum_ff : c_ff;
 
 
 logic [DW-1 : 0] a_ff;
