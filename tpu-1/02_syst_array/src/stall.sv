@@ -15,16 +15,18 @@ generate
     end else if (STALL == 1) begin : gen_ministall
         logic [DW-1 : 0] stall_ff;
 
-        always @(posedge clk or negedge rst_n) begin
-            stall_ff <= (!rst_n) ? '0 : i_data;
+        always_ff @(posedge clk or negedge rst_n) begin
+            if (~rst_n) stall_ff <= '0;
+            else stall_ff <= i_data;
         end
 
         assign o_data = stall_ff;
     end else begin : gen__stall
         logic [STALL-1 : 0][DW-1 : 0] stall_ff;
 
-        always @(posedge clk or negedge rst_n) begin
-            stall_ff <= (!rst_n) ? '0 : {stall_ff[STALL-2 : 0], i_data};
+        always_ff @(posedge clk or negedge rst_n) begin
+            if (~rst_n) stall_ff <= '0;
+            else stall_ff <= {stall_ff[STALL-2 : 0], i_data};
         end
 
         assign o_data = stall_ff[STALL-1];

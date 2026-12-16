@@ -97,7 +97,15 @@ async def sa_vr_wrapper_tb(dut, idle, backpressure):
         send_words(dut, dut.i_b, dut.i_b_vld, dut.o_b_rdy, b_words, idle)
     )
 
+    if backpressure and not idle:
+        while dut.o_a_rdy.value or dut.o_b_rdy.value:
+            await wait_clk(dut)
+        assert dut.o_c_vld.value == 1
+        await wait_clk(dut, 2 * size)
+
     for i, word in enumerate(expected):
+        if i and not idle and not backpressure:
+            assert dut.o_c_vld.value == 1, f"Gap before output word {i}"
         received = await recv(dut, backpressure)
         assert received == word, f"Wrong output word {i}"
 

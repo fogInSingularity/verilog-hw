@@ -1,5 +1,3 @@
-// fifo (pipeline buffer)
-
 module fifo #(
     parameter DW = 64,
     parameter DEPTH = 4
@@ -18,35 +16,40 @@ module fifo #(
     input  logic i_rdy
 );
 
-logic [DW-1 : 0] data [DEPTH : 0];
-logic vld [DEPTH : 0];
-logic rdy [DEPTH : 0];
+localparam PTRW = (DEPTH > 1) ? $clog2(DEPTH) : 1;
+localparam CNTW = $clog2(DEPTH + 1);
+localparam LAST = PTRW'(DEPTH - 1);
 
-assign data[0] = i_data;
-assign vld[0] = i_vld;
-assign o_rdy = rdy[0];
+logic [DW-1 : 0] data [DEPTH-1 : 0];
+logic [PTRW-1 : 0] wr_ptr;
+logic [PTRW-1 : 0] rd_ptr;
+logic [CNTW-1 : 0] cnt;
+logic wr;
+logic rd;
 
-assign o_data = data[DEPTH];
-assign o_vld = vld[DEPTH];
-assign rdy[DEPTH] = i_rdy;
+assign o_data = data[rd_ptr];
+assign o_vld = (cnt != '0);
+assign o_rdy = (cnt != CNTW'(DEPTH)) | rd;
 
-generate
-    for (genvar i = 0; i < DEPTH; i++) begin : gen__pipe
-        pipe #(
-            .DW(DW)
-        ) stage (
-            .clk(clk),
-            .rst_n(rst_n),
+assign wr = i_vld & o_rdy;
+assign rd = o_vld & i_rdy;
 
-            .i_data(data[i]),
-            .i_vld(vld[i]),
-            .o_rdy(rdy[i]),
+always_ff @(posedge clk) begin
+    if (wr) data[wr_ptr] <= i_data;
+end
 
-            .o_data(data[i + 1]),
-            .o_vld(vld[i + 1]),
-            .i_rdy(rdy[i + 1])
-        );
+always_ff @(posedge clk or negedge rst_n) begin
+    if (~rst_n) begin
+        wr_ptr <= '0;
+        rd_ptr <= '0;
+        cnt <= '0;
+    end else begin
+        if (wr) wr_ptr <= (wr_ptr == LAST) ? '0 : wr_ptr + 1'b1;
+        if (rd) rd_ptr <= (rd_ptr == LAST) ? '0 : rd_ptr + 1'b1;
+
+        if (wr & ~rd) cnt <= cnt + 1'b1;
+        else if (rd & ~wr) cnt <= cnt - 1'b1;
     end
-endgenerate
+end
 
 endmodule

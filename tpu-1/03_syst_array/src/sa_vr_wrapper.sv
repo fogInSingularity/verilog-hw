@@ -20,7 +20,9 @@ module sa_vr_wrapper #(
     input  logic i_c_rdy
 );
 
-localparam FIFO_DEPTH = PE_SIZE;
+localparam AB_FIFO_DEPTH = PE_SIZE;
+localparam C_FIFO_DEPTH  = 3 * PE_SIZE - 1;
+localparam CREDIT_WIDTH = $clog2(C_FIFO_DEPTH + 1);
 
 logic mul_vld;
 
@@ -32,7 +34,7 @@ assign a_rdy = mul_vld;
 
 fifo #(
     .DW(WIDTH),
-    .DEPTH(FIFO_DEPTH)
+    .DEPTH(AB_FIFO_DEPTH)
 ) a_fifo (
     .clk(clk),
     .rst_n(rst_n),
@@ -54,7 +56,7 @@ assign b_rdy = mul_vld;
 
 fifo #(
     .DW(WIDTH),
-    .DEPTH(FIFO_DEPTH)
+    .DEPTH(AB_FIFO_DEPTH)
 ) b_fifo (
     .clk(clk),
     .rst_n(rst_n),
@@ -71,6 +73,9 @@ fifo #(
 logic [WIDTH-1 : 0] c_data;
 logic c_vld;
 logic c_rdy;
+logic c_hs;
+logic c_credit;
+logic [CREDIT_WIDTH-1 : 0] credits;
 
 logic [DW-1 : 0] a_mat [PE_SIZE-1 : 0];
 logic [DW-1 : 0] b_mat [PE_SIZE-1 : 0];
@@ -87,66 +92,15 @@ generate
     end
 endgenerate
 
-localparam CNTW = $clog2(2 * PE_SIZE);
-localparam LAST = CNTW'(PE_SIZE - 1);
-localparam STALL = CNTW'(2 * (PE_SIZE - 1));
-
-logic [CNTW-1 : 0] cnt;
-logic core_rdy;
-logic unload;
-
-// FSM {{{
-
-typedef enum logic [1:0] {
-    LOAD, 
-    MUL,
-    DRAIN
-} state_t;
-
-state_t state;
-state_t next_state;
-
-assign core_rdy = (state == LOAD);
-assign mul_vld = a_vld & b_vld & core_rdy;
-assign unload = (state == MUL) & (next_state == DRAIN);
+// Каждая пара векторов A и B резервирует место для одной строки C.
+assign c_hs = o_c_vld & i_c_rdy;
+assign c_credit = (credits != '0) | c_hs;
+assign mul_vld = a_vld & b_vld & c_credit;
 
 always_ff @(posedge clk or negedge rst_n) begin
-    if (~rst_n) begin
-        state <= LOAD;
-    end else begin
-        state <= next_state;
-    end
-end
-
-always_comb begin
-    next_state = state;
-
-    case (state)
-        LOAD:    if (mul_vld & (cnt == LAST)) 
-                    next_state = MUL;
-        MUL:     if (cnt == STALL) 
-                    next_state = DRAIN;
-        DRAIN:   if (o_c_vld & i_c_rdy & (cnt == LAST)) 
-                    next_state = LOAD;
-        default: next_state = LOAD;
-    endcase
-end
-
-// FSM }}}
-
-always_ff @(posedge clk or negedge rst_n) begin
-    if (~rst_n) begin
-        cnt <= '0;
-    end else if (state != next_state) begin
-        cnt <= '0;
-    end else begin
-        case (state)
-            LOAD:    if (mul_vld) cnt <= cnt + 1'b1;
-            MUL:     cnt <= cnt + 1'b1;
-            DRAIN:   if (o_c_vld & i_c_rdy) cnt <= cnt + 1'b1;
-            default: cnt <= '0;
-        endcase
-    end
+    if (~rst_n) credits <= CREDIT_WIDTH'(C_FIFO_DEPTH);
+    else if (mul_vld & ~c_hs) credits <= credits - 1'b1;
+    else if (c_hs & ~mul_vld) credits <= credits + 1'b1;
 end
 
 sa_core #(
@@ -163,15 +117,12 @@ sa_core #(
     .i_b_vld(mul_vld),
 
     .o_c(c_mat),
-    .o_c_vld(c_vld),
-
-    .i_unload(unload)
+    .o_c_vld(c_vld)
 );
 
-// NOTE: После unload ядро выдаёт PE_SIZE строк подряд без пауз
 fifo #(
     .DW(WIDTH),
-    .DEPTH(FIFO_DEPTH)
+    .DEPTH(C_FIFO_DEPTH)
 ) c_fifo (
     .clk(clk),
     .rst_n(rst_n),
@@ -189,7 +140,7 @@ fifo #(
 assert_c_ready_on_valid: assert property (
     @(posedge clk) disable iff (~rst_n)
     c_vld |-> c_rdy
-) else $error("Output FIFO overflow during unload");
+) else $error("Output FIFO overflow");
 `endif
 
 endmodule
